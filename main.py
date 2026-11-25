@@ -3,7 +3,7 @@
 import os
 
 from ra_data_engine.api import RetroAchievementsClient
-from ra_data_engine.database import get_rankings, save_collection, save_game_details
+from ra_data_engine.collection import CollectionError, collect_user
 from ra_data_engine.storage import save_json
 
 
@@ -17,47 +17,18 @@ def main() -> None:
     client = RetroAchievementsClient(api_key)
 
     try:
-        profile = client.get_user_profile(username)
-        progress = client.get_user_completion_progress(username)
-        game_ids = [game["GameID"] for game in progress["Results"]]
-        point_summaries = client.get_user_progress(username, game_ids)
-    except Exception as error:
+        result = collect_user(username, client)
+    except CollectionError as error:
         raise SystemExit(str(error)) from None
 
-    try:
-        run_id = save_collection(username, profile, progress, point_summaries)
-    except Exception:
-        raise SystemExit(
-            "Could not save collection to PostgreSQL. "
-            "Check DATABASE_URL and database availability."
-        ) from None
+    save_json(result.profile, "user_profile.json")
+    save_json(result.progress, "user_completion_progress.json")
+    print(
+        f"Saved profile and game progress for {username} "
+        f"(collection run {result.run_id})."
+    )
 
-    try:
-        candidate_rankings = get_rankings(run_id)
-        game_details = {
-            str(game["game_id"]): client.get_game_info_and_user_progress(
-                username, game["game_id"]
-            )
-            for game in candidate_rankings["balanced_opportunities"]
-        }
-        save_game_details(run_id, game_details)
-    except Exception:
-        raise SystemExit(
-            "The collection snapshot was saved, but detailed achievement data "
-            "could not be collected or stored. Check API settings and database availability."
-        ) from None
-
-    save_json(profile, "user_profile.json")
-    save_json(progress, "user_completion_progress.json")
-    print(f"Saved profile and game progress for {username} (collection run {run_id}).")
-
-    try:
-        rankings = get_rankings(run_id)
-    except Exception:
-        raise SystemExit(
-            "Collection was saved, but SQL rankings could not be retrieved. "
-            "Check DATABASE_URL and database availability."
-        ) from None
+    rankings = result.rankings
 
     recommendations = rankings["closest_to_completion"]
     if recommendations:

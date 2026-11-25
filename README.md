@@ -48,7 +48,7 @@ Set your API key in the same PowerShell session, then run the script:
 
 ```powershell
 $env:RA_API_KEY = "YOUR_API_KEY"
-$env:DATABASE_URL = "postgresql://ra_user:ra_local_password@localhost:5432/ra_data_engine"
+$env:DATABASE_URL = "postgresql://ra_user:ra_local_password@localhost:5433/ra_data_engine"
 python main.py
 ```
 
@@ -58,7 +58,7 @@ The API key is read from the environment; `.env` files are not loaded. If you us
 
 ```bat
 set RA_API_KEY=YOUR_API_KEY
-set DATABASE_URL=postgresql://ra_user:ra_local_password@localhost:5432/ra_data_engine
+set DATABASE_URL=postgresql://ra_user:ra_local_password@localhost:5433/ra_data_engine
 .venv\Scripts\python.exe main.py
 ```
 
@@ -74,10 +74,11 @@ ra_data_engine/storage.py  JSON persistence helper
 ra_data_engine/database.py PostgreSQL persistence for normalized and raw data
 ra_data_engine/schema.sql  PostgreSQL table definitions
 sql/analysis_queries.sql   SQL rankings for manual inspection
+tests/                    Offline unit tests for API, orchestration, persistence, and JSON output
 docker-compose.yml         Local PostgreSQL service
 ```
 
-`main.py` is the runnable entry point. The API client centralizes requests, authentication parameters, timeouts, and API response handling. The database module stores snapshots and executes the analysis queries; the storage helper writes local JSON exports.
+`main.py` is the runnable script entry point. `ra_data_engine/collection.py` coordinates collection and returns a result object; it can be called by another entry point without printing output or writing local JSON files. The API client centralizes requests, authentication parameters, timeouts, and API response handling. The database module stores snapshots and executes the analysis queries; the storage helper writes local JSON exports.
 
 ## Output
 
@@ -104,12 +105,18 @@ The community unlock query only covers games whose detailed achievement data was
 - Uses a 10-second request timeout and handles request/HTTP failures without printing the request URL, which contains the API key.
 - Reports invalid JSON and unexpected API response formats.
 - Checks the expected top-level fields for completion progress, but does not validate every game record or profile field.
-- The target username is hardcoded; there is no command-line interface or interactive profile search yet.
+- The script target username is hardcoded; the collection workflow itself accepts a username, but there is no web interface or command-line profile selection yet.
 - Recommendation rankings are heuristic; logging and scheduling are not implemented.
 
 ## Validation status
 
-The collection, point-summary request, and rankings have been run manually against the target profile, including live community-rate responses. PostgreSQL persistence is now part of the collection flow and requires the local Compose database to be running. There is no automated test suite; malformed JSON and unexpected response cases still need verification.
+Run the offline test suite from the project root with:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+The tests mock HTTP requests and database connections, so they do not need an API key, network access, or a running PostgreSQL server. They cover API authentication parameters, pagination, batching, malformed and unexpected responses, credential-safe errors, collection orchestration, database persistence mappings and ranking query execution, JSON encoding, and preserving existing exports when collection fails before writing. They do not verify live API behavior, PostgreSQL schema compatibility, or query results against a running server. The collection, point-summary request, and rankings have also been run manually against the target profile, including live community-rate responses.
 
 ## AI-assisted development
 

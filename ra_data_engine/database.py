@@ -10,7 +10,7 @@ from psycopg.types.json import Jsonb
 
 
 DEFAULT_DATABASE_URL = (
-    "postgresql://ra_user:ra_local_password@localhost:5432/ra_data_engine"
+    "postgresql://ra_user:ra_local_password@localhost:5433/ra_data_engine"
 )
 
 ANALYSIS_QUERIES = {

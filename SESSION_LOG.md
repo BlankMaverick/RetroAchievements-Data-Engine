@@ -63,3 +63,44 @@
 ### Next
 
 - Revoke and replace the RetroAchievements API key that appeared in troubleshooting output, set a working `DATABASE_URL`, then run the collector against the real profile.
+
+## Session 4 - 2026-11-25
+
+### Done
+
+- Reviewed the pending collection refactor and offline test suite; kept them because they support reusable orchestration and regression checks for the project.
+- Ran the offline suite: 18 tests passed. `git diff --check` reported no whitespace errors.
+- Started the existing PostgreSQL 16 Docker container and confirmed it had a persistent database volume. A Windows PostgreSQL 17 service was also using host port 5432, so the documented connection was reaching the wrong server.
+- Moved the Docker host port to 5433 and updated the application default and README examples. Set the Docker `ra_user` password to the documented local development password; the existing data volume was retained. Confirmed Python connects to `ra_data_engine` on port 5433.
+- The `RA_API_KEY` value in `.env` is surrounded by quotes, and the app does not load `.env` itself. A first diagnostic passed those quote characters and got HTTP 401; stripping them returned HTTP 200. No key replacement was needed for this run.
+- Ran the full collection for `Foolacetic` (run 1). Verified valid JSON exports and database rows: 990 game progress, 990 point summaries, 988 achievement details, and 8 raw API responses.
+
+### Decisions and limitations
+
+- Keep the current uncommitted refactor, tests, and port configuration for review; nothing was committed.
+- The generated JSON exports were overwritten by the successful collection. No automated end-to-end test was added.
+
+### Next
+
+- Review the uncommitted diff together, especially `ra_data_engine/collection.py`, `tests/`, and the PostgreSQL port change, then choose the next small project increment.
+
+## Session 5 Plan - 2026-11-26
+
+### Target outcome
+
+Make the first roadmap milestone portfolio-demonstrable: a repeatable PostgreSQL collection with data-quality checks and one clearly explained SQL finding.
+
+### Work blocks
+
+1. Review the current uncommitted implementation and explain the collection path, schema, and port/configuration choices. Decide what to retain before adding more code.
+2. Define a small set of source-aware data-quality rules (achievement counts and points within valid bounds, hardcore progress not exceeding total progress, and expected coverage between progress and point-summary rows). Implement the checks at the collection boundary and add tests for valid and invalid snapshots.
+3. Use the verified run to choose one useful ranking question. Document its SQL, assumptions, limitations, and a representative result in the README or a short analysis document.
+4. Run the offline suite and one end-to-end collection; report the validation results and row counts.
+
+### Stretch goal
+
+- Add a `--username` CLI option only if the core quality and analysis work is complete.
+
+### Direction correction
+
+The project target is a web app hosted online; the current collector and PostgreSQL pipeline are its data/backend foundation, not the finished product. Tomorrow's work should move toward a browser-to-database vertical slice, with framework and hosting choices guided by the user's learning roadmap and cost constraints. Treat the data-quality/analysis plan above as supporting work only, not the session's primary outcome.
