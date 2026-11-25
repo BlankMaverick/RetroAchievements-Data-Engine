@@ -7,6 +7,10 @@ class RetroAchievementsAPIError(Exception):
     """Raised when an API request fails or returns unusable data."""
 
 
+class RetroAchievementsUserNotFoundError(RetroAchievementsAPIError):
+    """Raised when RetroAchievements cannot find the requested username."""
+
+
 class RetroAchievementsClient:
     """Retrieve data from RetroAchievements for a target user."""
 
@@ -30,6 +34,25 @@ class RetroAchievementsClient:
             raise RetroAchievementsAPIError(
                 "The API returned a response that is not valid JSON."
             ) from None
+        except requests.exceptions.HTTPError as error:
+            status_code = (
+                error.response.status_code if error.response is not None else None
+            )
+            if endpoint == "API_GetUserProfile.php" and status_code == 404:
+                raise RetroAchievementsUserNotFoundError(
+                    "No RetroAchievements profile matched that exact username. Check the spelling."
+                ) from None
+            if status_code in (401, 403):
+                raise RetroAchievementsAPIError(
+                    "RetroAchievements rejected the API key or access. Check RA_API_KEY."
+                ) from None
+            if status_code == 429:
+                raise RetroAchievementsAPIError(
+                    "RetroAchievements rate limit reached. Wait a little and try again."
+                ) from None
+            raise RetroAchievementsAPIError(
+                f"RetroAchievements returned HTTP {status_code or 'error'}. Try again later."
+            ) from None
         except requests.exceptions.RequestException:
             raise RetroAchievementsAPIError(
                 "Could not retrieve data. Check your connection and API settings."
@@ -44,6 +67,10 @@ class RetroAchievementsClient:
         data = self._get("API_GetUserProfile.php", {"u": username})
         if not isinstance(data, dict):
             raise RetroAchievementsAPIError("The profile response was not an object.")
+        if not isinstance(data.get("User"), str) or not data["User"].strip():
+            raise RetroAchievementsUserNotFoundError(
+                "No RetroAchievements profile matched that exact username. Check the spelling."
+            )
         return data
 
     def get_user_completion_progress(self, username: str) -> dict:

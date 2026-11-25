@@ -5,7 +5,11 @@ from unittest.mock import Mock, call, patch
 
 import requests
 
-from ra_data_engine.api import RetroAchievementsAPIError, RetroAchievementsClient
+from ra_data_engine.api import (
+    RetroAchievementsAPIError,
+    RetroAchievementsClient,
+    RetroAchievementsUserNotFoundError,
+)
 
 
 class RetroAchievementsClientTests(unittest.TestCase):
@@ -69,6 +73,34 @@ class RetroAchievementsClientTests(unittest.TestCase):
 
         with self.assertRaisesRegex(RetroAchievementsAPIError, "profile response"):
             self.client.get_user_profile("Example")
+
+    @patch("ra_data_engine.api.requests.get")
+    def test_profile_error_response_becomes_clear_exact_username_error(
+        self, get: Mock
+    ) -> None:
+        get.return_value.json.return_value = {"Error": "User not found"}
+
+        with self.assertRaisesRegex(
+            RetroAchievementsUserNotFoundError, "exact username"
+        ):
+            self.client.get_user_profile("Typo")
+
+    @patch("ra_data_engine.api.requests.get")
+    def test_authentication_http_error_is_explained_without_request_details(
+        self, get: Mock
+    ) -> None:
+        response = requests.Response()
+        response.status_code = 401
+        get.return_value.raise_for_status.side_effect = requests.exceptions.HTTPError(
+            response=response
+        )
+
+        with self.assertRaisesRegex(
+            RetroAchievementsAPIError, "rejected the API key"
+        ) as error:
+            self.client.get_user_profile("Example")
+
+        self.assertNotIn("test-key", str(error.exception))
 
     @patch("ra_data_engine.api.requests.get")
     def test_rejects_malformed_json_without_exposing_request_details(self, get: Mock) -> None:

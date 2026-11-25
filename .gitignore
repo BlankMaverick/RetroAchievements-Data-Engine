@@ -1,4 +1,6 @@
 .venv/
+node_modules/
+dist/
 __pycache__/
 .env
 /user_profile.json

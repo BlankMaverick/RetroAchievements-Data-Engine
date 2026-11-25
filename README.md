@@ -12,6 +12,7 @@ The collection step retrieves a RetroAchievements user's profile and played-game
 - Fetch detailed community achievement rates for the top five balanced opportunities.
 - Save profile and completion progress as readable UTF-8 JSON files.
 - Store collection snapshots, normalized progress, and raw API responses in PostgreSQL.
+- Browse a saved profile and its closest-to-completion ranking through a local React and FastAPI interface.
 
 The completion-progress response includes game and console identifiers/names, the number of core achievements, the user's earned achievement counts, and award dates. The endpoint supports pagination up to 500 records per request, and the client retrieves every page.
 
@@ -22,6 +23,7 @@ SQL calculates four rankings of up to five unfinished games. Closest to completi
 - Python 3.13.7 (the documented development version)
 - A RetroAchievements account and web API key
 - Docker Desktop or another Docker Compose installation
+- Node.js and npm for the React web interface
 - The Python packages in `requirements.txt`
 
 ## Setup
@@ -34,6 +36,14 @@ py -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
+Create your local configuration file from the example, then edit `.env` and enter your RetroAchievements API key:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+If you already have a `.env` file, keep it and check that it contains `RA_API_KEY=...` and the correct `DATABASE_URL`. `.env` is ignored by Git; never put a real key in `.env.example`.
+
 Start the local PostgreSQL database from the project root:
 
 ```powershell
@@ -44,23 +54,33 @@ The Compose setup uses a local development database named `ra_data_engine` and p
 
 ## Run
 
-Set your API key in the same PowerShell session, then run the script:
+Run the collector from the project root:
 
 ```powershell
-$env:RA_API_KEY = "YOUR_API_KEY"
-$env:DATABASE_URL = "postgresql://ra_user:ra_local_password@localhost:5433/ra_data_engine"
 python main.py
 ```
 
 The target username is currently set to `Foolacetic` in `main.py`. Change the `username` value there to collect another player's data. Do not commit your API key or share request URLs containing it.
 
-The API key is read from the environment; `.env` files are not loaded. If you use Command Prompt instead of PowerShell:
+The Python entry points load `.env` from the project root when they start. Values already set in the operating-system environment take precedence over values in `.env`.
 
-```bat
-set RA_API_KEY=YOUR_API_KEY
-set DATABASE_URL=postgresql://ra_user:ra_local_password@localhost:5433/ra_data_engine
-.venv\Scripts\python.exe main.py
+## Browse a saved profile
+
+Start PostgreSQL with `docker compose up -d`. In one PowerShell terminal, start the FastAPI backend:
+
+```powershell
+python -m uvicorn web_api:app --reload --host 127.0.0.1 --port 8000
 ```
+
+In a second terminal, start the React development server:
+
+```powershell
+cd web
+npm install
+npm run dev
+```
+
+Open the Vite URL printed in the terminal (normally <http://127.0.0.1:5173>). **Search profile** first requests `/api/profiles/{username}`; FastAPI checks PostgreSQL for a saved snapshot. If there is none, React asks FastAPI to search RetroAchievements for matching accounts and shows lightweight identity details. This account search does not collect game progress or write to PostgreSQL. If RA blocks its website search endpoint, the backend tries its documented exact-username profile endpoint and displays that one result if found; partial-name suggestions are then unavailable. Choose **Open profile** on one result to navigate to `/profiles/{username}` and collect/save only that player's game progress. **Update profile** appears on the profile page and fetches a fresh snapshot when clicked. Search uses RetroAchievements' website search endpoint, which is separate from its documented profile API. The backend loads `RA_API_KEY` from `.env`; the key stays on the Python side and is never sent to the browser. FastAPI's interactive API documentation is at <http://127.0.0.1:8000/docs>. A saved profile can be viewed with PostgreSQL alone; searching for uncached accounts and collecting an updated profile need the RetroAchievements service. Restart FastAPI after editing `.env` so it reads the updated configuration.
 
 See the official documentation for [User Profile](https://api-docs.retroachievements.org/v1/get-user-profile.html) and [User Completion Progress](https://api-docs.retroachievements.org/v1/get-user-completion-progress.html).
 The community-rate ranking uses [User Game Progress](https://api-docs.retroachievements.org/v1/get-game-info-and-user-progress.html).
@@ -69,16 +89,21 @@ The community-rate ranking uses [User Game Progress](https://api-docs.retroachie
 
 ```text
 main.py                    Coordinates collection and output
+web_api.py                 FastAPI JSON API for the React frontend
 ra_data_engine/api.py      RetroAchievements API client
 ra_data_engine/storage.py  JSON persistence helper
 ra_data_engine/database.py PostgreSQL persistence for normalized and raw data
+ra_data_engine/web_data.py Database lookup for the web API
 ra_data_engine/schema.sql  PostgreSQL table definitions
 sql/analysis_queries.sql   SQL rankings for manual inspection
+web/src/App.jsx            React profile search and ranking page
+web/src/App.css            React page styling
+web/vite.config.js         React development server and API proxy
 tests/                    Offline unit tests for API, orchestration, persistence, and JSON output
 docker-compose.yml         Local PostgreSQL service
 ```
 
-`main.py` is the runnable script entry point. `ra_data_engine/collection.py` coordinates collection and returns a result object; it can be called by another entry point without printing output or writing local JSON files. The API client centralizes requests, authentication parameters, timeouts, and API response handling. The database module stores snapshots and executes the analysis queries; the storage helper writes local JSON exports.
+`main.py` is the collection script entry point. `web_api.py` serves JSON to the React frontend. `ra_data_engine/collection.py` coordinates collection and returns a result object; it can be called by another entry point without printing output or writing local JSON files. The API client centralizes requests, authentication parameters, timeouts, and API response handling. The database module stores snapshots and executes the analysis queries; `web_data.py` reads a saved snapshot for the API. The storage helper writes local JSON exports.
 
 ## Output
 
@@ -99,13 +124,32 @@ Get-Content .\sql\analysis_queries.sql | docker compose exec -T postgres psql -U
 
 The community unlock query only covers games whose detailed achievement data was collected for that snapshot (currently the top five balanced opportunities). It averages the community unlock rate across achievements the player has not earned in either mode.
 
+## Example analysis: games closest to completion
+
+**Question:** Of the games in one collection snapshot that are not complete, which have the greatest share of core achievements earned?
+
+The first query in [`sql/analysis_queries.sql`](sql/analysis_queries.sql) answers this for one `run_id`. It joins `game_progress` to `games` to get each game's title, then calculates:
+
+```text
+completion percent = NumAwarded / MaxPossible * 100
+remaining achievements = MaxPossible - NumAwarded
+```
+
+It filters out rows with missing or invalid counts, games with no core achievements, and games already complete. It sorts by the **unrounded** completion fraction from highest to lowest, then by fewer remaining achievements, then title. Finally, it returns at most five games. The displayed percentage is rounded to one decimal place; two rows that both display `96.8%` can still be ordered by their more precise underlying fractions.
+
+Applying those rules to the saved completion-progress export from 2026-11-25 puts `Pokémon Rumble [Subset - Professor Oak Challenge]` first: 262 of 265 core achievements earned (`98.9%`), with 3 remaining. This is one player's test/demo snapshot, not a finding about the wider RetroAchievements player base. It says this game has the highest completion share among the unfinished games in that snapshot; it does not say those last three achievements are easy.
+
+The ordering also uses more precision than the displayed percentage. `Hatsune Miku: Project DIVA` (92 of 95) and `Poring Clicker` (151 of 156) both display as `96.8%`. Project DIVA's exact fraction is slightly higher, so it ranks ahead of Poring Clicker before the remaining-achievement tie-breaker is needed.
+
+This ranking is a progress signal, not an estimate of effort: it treats each core achievement equally and does not account for difficulty, playtime, points, or personal interest. It describes the selected snapshot, so a later collection can produce a different order. The example above was checked against the saved JSON export and confirmed with the SQL query against PostgreSQL collection run 1.
+
 ## Error handling and current limitations
 
 - Stops with a clear message if `RA_API_KEY` is missing.
 - Uses a 10-second request timeout and handles request/HTTP failures without printing the request URL, which contains the API key.
 - Reports invalid JSON and unexpected API response formats.
 - Checks the expected top-level fields for completion progress, but does not validate every game record or profile field.
-- The script target username is hardcoded; the collection workflow itself accepts a username, but there is no web interface or command-line profile selection yet.
+- The collection script target username is hardcoded. React can open and refresh a profile, but candidate search relies on RetroAchievements' website search endpoint rather than a documented API endpoint; that endpoint returned HTTP 403 (Cloudflare challenge) from this environment, so live candidate search remains unverified here.
 - Recommendation rankings are heuristic; logging and scheduling are not implemented.
 
 ## Validation status
@@ -116,7 +160,7 @@ Run the offline test suite from the project root with:
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-The tests mock HTTP requests and database connections, so they do not need an API key, network access, or a running PostgreSQL server. They cover API authentication parameters, pagination, batching, malformed and unexpected responses, credential-safe errors, collection orchestration, database persistence mappings and ranking query execution, JSON encoding, and preserving existing exports when collection fails before writing. They do not verify live API behavior, PostgreSQL schema compatibility, or query results against a running server. The collection, point-summary request, and rankings have also been run manually against the target profile, including live community-rate responses.
+The tests mock HTTP requests and database connections, so they do not need an API key, network access, or a running PostgreSQL server. They cover API authentication parameters, pagination, batching, malformed and unexpected responses, credential-safe errors, collection orchestration, database persistence mappings and ranking query execution, JSON encoding, and preserving existing exports when collection fails before writing. They do not verify live API behavior, PostgreSQL schema compatibility, or query results against a running server. The collection, point-summary request, and rankings have also been run manually against the target profile, including live community-rate responses. The React production build succeeded, and the FastAPI profile endpoint returned the saved PostgreSQL collection through the Vite proxy.
 
 ## AI-assisted development
 

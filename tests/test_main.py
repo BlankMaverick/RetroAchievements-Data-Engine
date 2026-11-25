@@ -42,6 +42,7 @@ class MainTests(unittest.TestCase):
             root = Path(directory)
             with (
                 patch.dict(os.environ, {}, clear=True),
+                patch("main.load_environment"),
                 patch("pathlib.Path.cwd", return_value=root),
                 patch("main.RetroAchievementsClient") as client_class,
             ):

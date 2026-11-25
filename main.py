@@ -4,11 +4,13 @@ import os
 
 from ra_data_engine.api import RetroAchievementsClient
 from ra_data_engine.collection import CollectionError, collect_user
+from ra_data_engine.config import load_environment
 from ra_data_engine.storage import save_json
 
 
 def main() -> None:
     """Fetch a player's profile and played-game progress."""
+    load_environment()
     api_key = os.getenv("RA_API_KEY")
     if not api_key:
         raise SystemExit("RA_API_KEY environment variable is not set.")
