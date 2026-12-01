@@ -1,6 +1,24 @@
 ﻿import { useEffect, useRef, useState } from 'react'
 import './App.css'
 
+const RANKING_MODES = {
+  closest_to_completion: {
+    eyebrow: 'BACKLOG / NEAREST FINISH',
+    title: 'Closest to completion',
+    description: 'Ranks unfinished games by the share of core achievements you have earned.',
+  },
+  most_remaining_points: {
+    eyebrow: 'BACKLOG / POINTS AVAILABLE',
+    title: 'Most remaining points',
+    description: 'Ranks unfinished games by how many achievement points remain.',
+  },
+  balanced_opportunities: {
+    eyebrow: 'BACKLOG / BALANCED PICKS',
+    title: 'Balanced opportunities',
+    description: 'Combines points remaining with your progress through each game.',
+  },
+}
+
 function getUsernameFromUrl() {
   return new URLSearchParams(window.location.search).get('username')?.trim() ?? ''
 }
@@ -90,6 +108,7 @@ function App() {
     getProfileUsernameFromPath() ? 'profile' : 'search',
   )
   const [profile, setProfile] = useState(null)
+  const [rankingMode, setRankingMode] = useState('closest_to_completion')
   const [playerDetails, setPlayerDetails] = useState(null)
   const [candidate, setCandidate] = useState([])
   const [searched, setSearched] = useState(false)
@@ -98,6 +117,8 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [loadingMode, setLoadingMode] = useState('')
   const initialLoadStarted = useRef(false)
+  const activeRanking = profile?.[rankingMode] ?? []
+  const rankingDetails = RANKING_MODES[rankingMode]
 
   function navigateToProfile(targetUsername) {
     const path = `/profiles/${encodeURIComponent(targetUsername)}`
@@ -184,13 +205,33 @@ function App() {
     if (openProfile) navigateToProfile(normalizedUsername)
 
     try {
-      const response = await fetch(
-        `/api/profiles/${encodeURIComponent(normalizedUsername)}/refresh`,
+      const startResponse = await fetch(
+        '/api/profiles/' + encodeURIComponent(normalizedUsername) + '/refresh',
         { method: 'POST' },
       )
-      const result = await response.json()
-      if (!response.ok) {
-        throw new Error(result.detail || 'The profile could not be updated.')
+      let job = await startResponse.json()
+      if (!startResponse.ok) {
+        throw new Error(job.detail || 'The profile could not be updated.')
+      }
+
+      while (job.status === 'running') {
+        await new Promise((resolve) => window.setTimeout(resolve, 1500))
+        const statusResponse = await fetch('/api/refresh-jobs/' + job.job_id)
+        job = await statusResponse.json()
+        if (!statusResponse.ok) {
+          throw new Error(job.detail || 'The refresh status could not be loaded.')
+        }
+      }
+      if (job.status !== 'complete') {
+        throw new Error(job.message || 'The profile could not be updated.')
+      }
+
+      const profileResponse = await fetch(
+        '/api/profiles/' + encodeURIComponent(normalizedUsername),
+      )
+      const result = await profileResponse.json()
+      if (!profileResponse.ok) {
+        throw new Error(result.detail || 'The updated profile could not be loaded.')
       }
       setProfile(result)
       setPlayerDetails(result.player_profile || selectedPlayer || playerDetails)
@@ -324,7 +365,7 @@ function App() {
           </div>
           <h2>{loadingMode === 'refresh' ? 'Building your achievement log' : 'Opening player file'}</h2>
           <p>{loadingMode === 'refresh'
-            ? 'Checking the player’s game progress and saving a fresh snapshot. This can take a little while for large libraries.'
+            ? 'Fetching the player’s game progress and point summaries, then saving a fresh snapshot.'
             : 'Loading the latest saved snapshot from the database.'}</p>
           <div className="indeterminate-track" role="progressbar" aria-label={loadingMode === 'refresh' ? 'Collecting player data' : 'Loading saved profile'}>
             <span />
@@ -409,6 +450,7 @@ function App() {
                 <span className="snapshot-dot" aria-hidden="true" />
                 <span>Saved {formatCollectedAt(profile.collected_at)}</span>
               </div>
+              {loading && <span className="refresh-status" role="status">Collecting fresh progress…</span>}
               <button
                 className="profile-update-button"
                 type="button"
@@ -422,54 +464,86 @@ function App() {
 
           <div className="section-heading">
             <div>
-              <p className="eyebrow">BACKLOG / NEAREST FINISH</p>
-              <h3>Closest to completion</h3>
+              <p className="eyebrow">{rankingDetails.eyebrow}</p>
+              <h3>{rankingDetails.title}</h3>
             </div>
-            <span className="result-count">TOP {profile.closest_to_completion.length}</span>
+            <label className="ranking-picker">
+              <span>Rank by</span>
+              <select
+                value={rankingMode}
+                onChange={(event) => setRankingMode(event.target.value)}
+              >
+                {Object.entries(RANKING_MODES).map(([key, mode]) => (
+                  <option key={key} value={key}>{mode.title}</option>
+                ))}
+              </select>
+            </label>
           </div>
+          <p className="ranking-description">{rankingDetails.description}</p>
 
-          {profile.closest_to_completion.length > 0 ? (
+          {activeRanking.length > 0 ? (
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
                     <th scope="col" className="rank-column">#</th>
                     <th scope="col">GAME</th>
-                    <th scope="col">COMPLETION</th>
-                    <th scope="col" className="remaining-column">LEFT</th>
+                    {rankingMode === 'closest_to_completion' ? (
+                      <>
+                        <th scope="col">COMPLETION</th>
+                        <th scope="col" className="remaining-column">LEFT</th>
+                      </>
+                    ) : rankingMode === 'most_remaining_points' ? (
+                      <th scope="col">POINTS LEFT</th>
+                    ) : (
+                      <>
+                        <th scope="col">POINTS LEFT</th>
+                        <th scope="col">POINTS EARNED</th>
+                        <th scope="col">BALANCED SCORE</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
-                  {profile.closest_to_completion.map((game, index) => (
+                  {activeRanking.map((game, index) => (
                     <tr key={game.game_id}>
                       <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
                       <td className="game-cell">{game.title}</td>
-                      <td>
-                        <div className="completion-cell">
-                          <span className="completion-value">
-                            {game.completion_percent.toFixed(1)}%
-                          </span>
-                          <span
-                            className="progress-track"
-                            role="progressbar"
-                            aria-label={`${game.title} completion`}
-                            aria-valuenow={game.completion_percent.toFixed(1)}
-                            aria-valuemin="0"
-                            aria-valuemax="100"
-                          >
-                            <span
-                              className="progress-fill"
-                              style={{ width: `${game.completion_percent}%` }}
-                            />
-                          </span>
-                          <span className="earned-count">
-                            {game.num_awarded} / {game.num_awarded + game.remaining_achievements}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="remaining-cell">
-                        {game.remaining_achievements} <span>achievements</span>
-                      </td>
+                      {rankingMode === 'closest_to_completion' ? (
+                        <>
+                          <td>
+                            <div className="completion-cell">
+                              <span className="completion-value">
+                                {game.completion_percent.toFixed(1)}%
+                              </span>
+                              <span
+                                className="progress-track"
+                                role="progressbar"
+                                aria-label={`${game.title} completion`}
+                                aria-valuenow={game.completion_percent.toFixed(1)}
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                              >
+                                <span className="progress-fill" style={{ width: `${game.completion_percent}%` }} />
+                              </span>
+                              <span className="earned-count">
+                                {game.num_awarded} / {game.num_awarded + game.remaining_achievements}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="remaining-cell">
+                            {game.remaining_achievements} <span>achievements</span>
+                          </td>
+                        </>
+                      ) : rankingMode === 'most_remaining_points' ? (
+                        <td className="remaining-cell">{formatPoints(game.remaining_points)}</td>
+                      ) : (
+                        <>
+                          <td className="remaining-cell">{formatPoints(game.remaining_points)}</td>
+                          <td className="remaining-cell">{game.point_progress_percent.toFixed(1)}%</td>
+                          <td className="remaining-cell">{formatPoints(Math.round(game.balanced_opportunity_score))}</td>
+                        </>
+                      )}
                     </tr>
                   ))}
                 </tbody>

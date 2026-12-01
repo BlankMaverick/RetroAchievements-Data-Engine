@@ -145,3 +145,62 @@ The project target is a web app hosted online; the current collector and Postgre
 ### Next
 
 - Visually verify browser reload and update flows with a saved profile. If partial-name search is still desired, investigate a supported alternative because RetroAchievements' website search endpoint is blocked from this environment.
+
+## Session 7 - 2026-11-28
+
+### Done
+
+- Traced the slow browser refresh with credential-safe timing logs. RetroAchievements requests for a 997-game library took about 4.6 seconds; PostgreSQL persistence took 130-134 seconds.
+- Added a five-second connection timeout to all database connections and changed the local default database host to 127.0.0.1. Batched normalized game and progress inserts.
+- Verified a live refresh (run 22) completed in 5.3 seconds, with snapshot persistence taking 0.3 seconds.
+- Added background refresh jobs with status polling so the UI no longer holds one HTTP request open during collection.
+- Added a selector for closest-to-completion, most-remaining-points, and balanced-opportunity rankings.
+- Kept detailed per-game achievement collection for the CLI flow; the browser refresh skips those calls because its view does not use them.
+
+### Validation
+
+- Python compilation, React production build, and whitespace checks passed.
+- The live profile endpoint returned five games for each of the three ranking modes after run 22.
+- The offline test suite was not run in this session.
+
+### Next
+
+- Run the offline suite and visually verify the ranking selector in the browser.
+
+### Follow-up verification - 2026-12-01
+
+- Ran the documented offline command: 25 tests passed.
+- Ran the React production build: succeeded.
+- Ran `git diff --check`: no whitespace errors.
+- Visual verification is still open. This environment has no browser automation installed, and Docker access was denied, so the local app stack could not be opened for a browser check.
+
+## Next Session - Production Readiness and Azure Learning
+
+### Direction
+
+- The target is a completely live and usable website, including account search, opening a profile, refreshing progress, and viewing saved rankings. A static/sample-only demo does not meet the goal.
+- Learn Azure fundamentals alongside the deployment work; defer dbt until the SQL transformations and models are stable enough to benefit from it.
+
+### First steps
+
+1. Complete the outstanding local visual check of profile search/open, refresh, page reload, and all three ranking modes. Session 7's offline suite (25 tests), React production build, and `git diff --check` passed on 2026-12-01; visual verification remains open because Docker access was denied and browser automation was unavailable.
+2. Review the current diff and preserve the existing uncommitted changes before making deployment changes.
+3. Learn the Azure concepts needed to choose a simple deployment for this app: hosting the React frontend and Python API, managed PostgreSQL, secrets, networking, monitoring, backups, and cost controls. Check current Azure pricing and free-tier terms before creating billable resources.
+
+### Production-readiness work before public launch
+
+- Replace or redesign in-memory background refresh job state. It is lost on backend restart and is unreliable across multiple API instances.
+- Define production configuration and secret handling; remove reliance on local development defaults for database credentials and service addresses.
+- Document and automate schema initialization, database backups/recovery, and basic health/error monitoring.
+- Add sensible limits around account searches and refresh requests to protect the RetroAchievements API key and database from excessive use.
+- Choose and document the frontend, API, and PostgreSQL deployment architecture before provisioning resources.
+
+### Deployment acceptance flow
+
+- Deploy the frontend, API, and database with credentials kept out of the repository and browser bundle.
+- Verify through the public URL that a visitor can search an account, open its profile, refresh progress, reload the page, and still view the saved snapshot and all three rankings.
+- Confirm refresh status and saved data behave correctly across a backend restart, and check logs/errors without exposing secrets.
+
+### dbt follow-up
+
+- Revisit dbt after the live application is operating and the project's SQL transformations have settled; evaluate it for repeatable modeling and data-quality checks rather than adding it ahead of the deployment work.

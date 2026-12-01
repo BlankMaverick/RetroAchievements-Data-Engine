@@ -10,8 +10,9 @@ from psycopg.types.json import Jsonb
 
 
 DEFAULT_DATABASE_URL = (
-    "postgresql://ra_user:ra_local_password@localhost:5433/ra_data_engine"
+    "postgresql://ra_user:ra_local_password@127.0.0.1:5433/ra_data_engine"
 )
+DATABASE_CONNECT_TIMEOUT = 5
 
 ANALYSIS_QUERIES = {
     "closest_to_completion": """
@@ -89,7 +90,10 @@ def save_collection(
     database_url = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
     schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
 
-    with psycopg.connect(database_url) as connection:
+    with psycopg.connect(
+        database_url,
+        connect_timeout=DATABASE_CONNECT_TIMEOUT,
+    ) as connection:
         with connection.cursor() as cursor:
             for statement in schema.split(";"):
                 if statement.strip():
@@ -106,50 +110,59 @@ def save_collection(
             _save_raw_response(cursor, run_id, "completion_progress", "", progress)
             _save_raw_response(cursor, run_id, "user_progress", "", point_summaries)
 
+            games = []
+            game_progress_rows = []
+            point_progress_rows = []
             for game in progress.get("Results", []):
                 game_id = game["GameID"]
-                cursor.execute(
+                games.append((
+                    game_id,
+                    game.get("Title", "Unknown"),
+                    game.get("ConsoleID"),
+                    game.get("ConsoleName"),
+                ))
+                game_progress_rows.append((
+                    run_id,
+                    game_id,
+                    game.get("MaxPossible"),
+                    game.get("NumAwarded"),
+                    game.get("NumAwardedHardcore"),
+                    _parse_timestamp(game.get("MostRecentAwardedDate")),
+                ))
+
+                point_summary = point_summaries.get(str(game_id))
+                if point_summary:
+                    point_progress_rows.append((
+                        run_id,
+                        game_id,
+                        point_summary.get("PossibleScore"),
+                        point_summary.get("ScoreAchieved"),
+                    ))
+
+            if games:
+                cursor.executemany(
                     """INSERT INTO games (game_id, title, console_id, console_name)
                        VALUES (%s, %s, %s, %s)
                        ON CONFLICT (game_id) DO UPDATE SET
                            title = EXCLUDED.title,
                            console_id = EXCLUDED.console_id,
                            console_name = EXCLUDED.console_name""",
-                    (
-                        game_id,
-                        game.get("Title", "Unknown"),
-                        game.get("ConsoleID"),
-                        game.get("ConsoleName"),
-                    ),
+                    games,
                 )
-                cursor.execute(
+                cursor.executemany(
                     """INSERT INTO game_progress
                        (run_id, game_id, max_possible, num_awarded,
                         num_awarded_hardcore, most_recent_awarded_at)
                        VALUES (%s, %s, %s, %s, %s, %s)""",
-                    (
-                        run_id,
-                        game_id,
-                        game.get("MaxPossible"),
-                        game.get("NumAwarded"),
-                        game.get("NumAwardedHardcore"),
-                        _parse_timestamp(game.get("MostRecentAwardedDate")),
-                    ),
+                    game_progress_rows,
                 )
-
-                point_summary = point_summaries.get(str(game_id))
-                if point_summary:
-                    cursor.execute(
-                        """INSERT INTO game_point_progress
-                           (run_id, game_id, possible_score, score_achieved)
-                           VALUES (%s, %s, %s, %s)""",
-                        (
-                            run_id,
-                            game_id,
-                            point_summary.get("PossibleScore"),
-                            point_summary.get("ScoreAchieved"),
-                        ),
-                    )
+            if point_progress_rows:
+                cursor.executemany(
+                    """INSERT INTO game_point_progress
+                       (run_id, game_id, possible_score, score_achieved)
+                       VALUES (%s, %s, %s, %s)""",
+                    point_progress_rows,
+                )
 
     return run_id
 
@@ -158,7 +171,10 @@ def save_game_details(run_id: int, game_details: dict[str, dict]) -> None:
     """Save detailed achievement responses for selected games in a run."""
     database_url = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
 
-    with psycopg.connect(database_url) as connection:
+    with psycopg.connect(
+        database_url,
+        connect_timeout=DATABASE_CONNECT_TIMEOUT,
+    ) as connection:
         with connection.cursor() as cursor:
             for game_id_text, details in game_details.items():
                 game_id = int(game_id_text)
@@ -192,7 +208,11 @@ def get_rankings(run_id: int) -> dict[str, list[dict]]:
     database_url = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
     rankings = {}
 
-    with psycopg.connect(database_url, row_factory=dict_row) as connection:
+    with psycopg.connect(
+        database_url,
+        row_factory=dict_row,
+        connect_timeout=DATABASE_CONNECT_TIMEOUT,
+    ) as connection:
         with connection.cursor() as cursor:
             for name, query in ANALYSIS_QUERIES.items():
                 cursor.execute(query, (run_id,))

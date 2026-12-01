@@ -1,6 +1,12 @@
 """Small client for the RetroAchievements web API."""
 
+import logging
+import time
+
 import requests
+
+
+logger = logging.getLogger("uvicorn.error")
 
 
 class RetroAchievementsAPIError(Exception):
@@ -22,6 +28,7 @@ class RetroAchievementsClient:
 
     def _get(self, endpoint: str, params: dict[str, str]) -> object:
         request_params = {**params, "y": self.api_key}
+        started_at = time.monotonic()
         try:
             response = requests.get(
                 f"{self.BASE_URL}/{endpoint}",
@@ -30,11 +37,27 @@ class RetroAchievementsClient:
             )
             response.raise_for_status()
             data = response.json()
+            logger.info(
+                "RetroAchievements %s completed in %.1fs",
+                endpoint,
+                time.monotonic() - started_at,
+            )
         except requests.exceptions.JSONDecodeError:
+            logger.warning(
+                "RetroAchievements %s returned invalid JSON after %.1fs",
+                endpoint,
+                time.monotonic() - started_at,
+            )
             raise RetroAchievementsAPIError(
                 "The API returned a response that is not valid JSON."
             ) from None
         except requests.exceptions.HTTPError as error:
+            logger.warning(
+                "RetroAchievements %s returned HTTP %s after %.1fs",
+                endpoint,
+                error.response.status_code if error.response is not None else "error",
+                time.monotonic() - started_at,
+            )
             status_code = (
                 error.response.status_code if error.response is not None else None
             )
@@ -53,7 +76,13 @@ class RetroAchievementsClient:
             raise RetroAchievementsAPIError(
                 f"RetroAchievements returned HTTP {status_code or 'error'}. Try again later."
             ) from None
-        except requests.exceptions.RequestException:
+        except requests.exceptions.RequestException as error:
+            logger.warning(
+                "RetroAchievements %s failed with %s after %.1fs",
+                endpoint,
+                type(error).__name__,
+                time.monotonic() - started_at,
+            )
             raise RetroAchievementsAPIError(
                 "Could not retrieve data. Check your connection and API settings."
             ) from None
@@ -106,7 +135,9 @@ class RetroAchievementsClient:
     def get_user_progress(self, username: str, game_ids: list[int]) -> dict[str, dict]:
         """Return point and achievement summaries for the requested games."""
         summaries = {}
-        batch_size = 100
+        # Keep each query string to a moderate size while avoiding excessive
+        # sequential API calls for players with large libraries.
+        batch_size = 500
 
         for start in range(0, len(game_ids), batch_size):
             batch = game_ids[start : start + batch_size]

@@ -1,11 +1,13 @@
 """JSON API for the React profile browser."""
 
 import os
+import threading
+import uuid
 from datetime import datetime
 
 import psycopg
 import requests
-from fastapi import FastAPI, HTTPException, Path, Query
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Path, Query
 from pydantic import BaseModel
 
 from ra_data_engine.api import (
@@ -21,13 +23,16 @@ load_environment()
 
 
 class RankedGame(BaseModel):
-    """A game in the closest-to-completion ranking."""
+    """A game in one of the profile's three ranking modes."""
 
     game_id: int
     title: str
-    num_awarded: int
-    remaining_achievements: int
-    completion_percent: float
+    num_awarded: int | None = None
+    remaining_achievements: int | None = None
+    completion_percent: float | None = None
+    remaining_points: int | None = None
+    point_progress_percent: float | None = None
+    balanced_opportunity_score: float | None = None
 
 
 class ProfileCandidate(BaseModel):
@@ -48,6 +53,8 @@ class ProfileSnapshot(BaseModel):
     username: str
     collected_at: datetime
     closest_to_completion: list[RankedGame]
+    most_remaining_points: list[RankedGame]
+    balanced_opportunities: list[RankedGame]
     player_profile: ProfileCandidate | None = None
 
 
@@ -58,11 +65,55 @@ class ProfileSearchResult(BaseModel):
     warning: str | None = None
 
 
+class RefreshJob(BaseModel):
+    """State for a collection running outside the HTTP request."""
+
+    job_id: str
+    username: str
+    status: str
+    message: str
+    run_id: int | None = None
+
+
 app = FastAPI(
     title="RetroAchievements Data Engine API",
     description="Search player accounts, collect snapshots, and read saved progress rankings.",
     version="0.1.0",
 )
+_refresh_jobs: dict[str, RefreshJob] = {}
+_refresh_jobs_lock = threading.Lock()
+
+
+def _run_profile_refresh(job_id: str, username: str, api_key: str) -> None:
+    """Collect one profile and record the outcome for the polling client."""
+    try:
+        result = collect_user(
+            username,
+            RetroAchievementsClient(api_key),
+            include_game_details=False,
+            include_rankings=False,
+        )
+    except CollectionError as error:
+        with _refresh_jobs_lock:
+            _refresh_jobs[job_id] = _refresh_jobs[job_id].model_copy(update={
+                "status": "failed",
+                "message": str(error),
+            })
+        return
+    except Exception:
+        with _refresh_jobs_lock:
+            _refresh_jobs[job_id] = _refresh_jobs[job_id].model_copy(update={
+                "status": "failed",
+                "message": "The refresh failed unexpectedly. Check the backend logs.",
+            })
+        return
+
+    with _refresh_jobs_lock:
+        _refresh_jobs[job_id] = _refresh_jobs[job_id].model_copy(update={
+            "status": "complete",
+            "message": "The profile snapshot is ready.",
+            "run_id": result.run_id,
+        })
 
 
 def _exact_profile_search_fallback(username: str) -> ProfileSearchResult:
@@ -196,11 +247,16 @@ def lookup_profile(
     )
 
 
-@app.post("/api/profiles/{username}/refresh", response_model=ProfileSnapshot)
+@app.post(
+    "/api/profiles/{username}/refresh",
+    response_model=RefreshJob,
+    status_code=202,
+)
 def refresh_profile(
+    background_tasks: BackgroundTasks,
     username: str = Path(min_length=1, max_length=64),
-) -> ProfileSnapshot:
-    """Collect fresh data from RetroAchievements, persist it, and return it."""
+) -> RefreshJob:
+    """Start a fresh collection without holding the browser request open."""
     api_key = os.getenv("RA_API_KEY")
     if not api_key:
         raise HTTPException(
@@ -208,23 +264,37 @@ def refresh_profile(
             detail="RA_API_KEY is not configured on the Python backend.",
         )
 
-    try:
-        collect_user(username, RetroAchievementsClient(api_key))
-    except CollectionError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from None
-
-    try:
-        snapshot = get_latest_profile_view(username)
-    except psycopg.Error:
-        raise HTTPException(
-            status_code=503,
-            detail="The new collection was saved, but its results could not be loaded.",
-        ) from None
-
-    if snapshot is None:
-        raise HTTPException(
-            status_code=500,
-            detail="The collection completed, but its saved snapshot could not be found.",
+    with _refresh_jobs_lock:
+        existing_job = next(
+            (
+                job for job in _refresh_jobs.values()
+                if job.username.casefold() == username.casefold()
+                and job.status == "running"
+            ),
+            None,
         )
+        if existing_job is not None:
+            return existing_job
 
-    return ProfileSnapshot.model_validate(snapshot)
+        job = RefreshJob(
+            job_id=uuid.uuid4().hex,
+            username=username,
+            status="running",
+            message="Collecting profile and game progress from RetroAchievements.",
+        )
+        _refresh_jobs[job.job_id] = job
+        background_tasks.add_task(_run_profile_refresh, job.job_id, username, api_key)
+        return job
+
+
+@app.get("/api/refresh-jobs/{job_id}", response_model=RefreshJob)
+def read_refresh_job(job_id: str) -> RefreshJob:
+    """Return the latest state for a background profile collection."""
+    with _refresh_jobs_lock:
+        job = _refresh_jobs.get(job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=404,
+            detail="This refresh job is no longer available. Reload the saved profile.",
+        ) from None
+    return job

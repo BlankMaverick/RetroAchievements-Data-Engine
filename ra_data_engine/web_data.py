@@ -5,17 +5,21 @@ import os
 import psycopg
 from psycopg.rows import dict_row
 
-from ra_data_engine.database import ANALYSIS_QUERIES, DEFAULT_DATABASE_URL
+from ra_data_engine.database import (
+    ANALYSIS_QUERIES,
+    DATABASE_CONNECT_TIMEOUT,
+    DEFAULT_DATABASE_URL,
+)
 
 
 def get_latest_profile_view(username: str) -> dict | None:
-    """Return a user's latest saved snapshot and its closest-completion games."""
+    """Return a user's latest saved snapshot and its three game rankings."""
     database_url = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
 
     with psycopg.connect(
         database_url,
         row_factory=dict_row,
-        connect_timeout=5,
+        connect_timeout=DATABASE_CONNECT_TIMEOUT,
     ) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -41,10 +45,12 @@ def get_latest_profile_view(username: str) -> dict | None:
                     "total_true_points": stored_profile.get("TotalTruePoints"),
                 }
 
-            cursor.execute(
-                ANALYSIS_QUERIES["closest_to_completion"],
-                (snapshot["run_id"],),
-            )
-            snapshot["closest_to_completion"] = cursor.fetchall()
+            for ranking in (
+                "closest_to_completion",
+                "most_remaining_points",
+                "balanced_opportunities",
+            ):
+                cursor.execute(ANALYSIS_QUERIES[ranking], (snapshot["run_id"],))
+                snapshot[ranking] = cursor.fetchall()
 
     return snapshot

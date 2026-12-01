@@ -56,16 +56,16 @@ class RetroAchievementsClientTests(unittest.TestCase):
     @patch("ra_data_engine.api.requests.get")
     def test_user_progress_splits_game_ids_into_batches(self, get: Mock) -> None:
         get.return_value.json.side_effect = [
-            {str(index): {"ScoreAchieved": index} for index in range(100)},
-            {"100": {"ScoreAchieved": 100}},
+            {str(index): {"ScoreAchieved": index} for index in range(500)},
+            {"500": {"ScoreAchieved": 500}},
         ]
 
-        result = self.client.get_user_progress("Example", list(range(101)))
+        result = self.client.get_user_progress("Example", list(range(501)))
 
-        self.assertEqual(len(result), 101)
+        self.assertEqual(len(result), 501)
         self.assertEqual(get.call_count, 2)
-        self.assertEqual(get.call_args_list[0].kwargs["params"]["i"], ",".join(map(str, range(100))))
-        self.assertEqual(get.call_args_list[1].kwargs["params"]["i"], "100")
+        self.assertEqual(get.call_args_list[0].kwargs["params"]["i"], ",".join(map(str, range(500))))
+        self.assertEqual(get.call_args_list[1].kwargs["params"]["i"], "500")
 
     @patch("ra_data_engine.api.requests.get")
     def test_rejects_non_object_profile(self, get: Mock) -> None:

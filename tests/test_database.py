@@ -41,21 +41,30 @@ class DatabasePersistenceTests(unittest.TestCase):
             run_id = database.save_collection("Example", profile, progress, summaries)
 
         self.assertEqual(run_id, 42)
-        connect.assert_called_once_with("postgresql://test/db")
-        statements = [call.args[0] for call in self.cursor.execute.call_args_list]
-        parameters = [call.args[1] for call in self.cursor.execute.call_args_list if len(call.args) > 1]
-        self.assertTrue(any("INSERT INTO collection_runs" in sql for sql in statements))
-        self.assertTrue(any("INSERT INTO raw_api_responses" in sql for sql in statements))
-        self.assertTrue(any("INSERT INTO games" in sql for sql in statements))
-        self.assertTrue(any("INSERT INTO game_progress" in sql for sql in statements))
-        self.assertTrue(any("INSERT INTO game_point_progress" in sql for sql in statements))
-        self.assertEqual(parameters[0][0], "Example")
-        self.assertEqual(parameters[0][1].obj, profile)
-        self.assertIn(
-            (42, 7, 10, 4, 3, database.datetime.fromisoformat("2025-01-02T03:04:05+00:00")),
-            parameters,
+        connect.assert_called_once_with(
+            "postgresql://test/db",
+            connect_timeout=database.DATABASE_CONNECT_TIMEOUT,
         )
-        self.assertIn((42, 7, 100, 40), parameters)
+        statements = [call.args[0] for call in self.cursor.execute.call_args_list]
+        bulk_calls = {
+            call.args[0]: call.args[1]
+            for call in self.cursor.executemany.call_args_list
+        }
+        run_insert = next(
+            call for call in self.cursor.execute.call_args_list
+            if "INSERT INTO collection_runs" in call.args[0]
+        )
+        self.assertTrue(any("INSERT INTO raw_api_responses" in sql for sql in statements))
+        self.assertEqual(run_insert.args[1][0], "Example")
+        self.assertEqual(run_insert.args[1][1].obj, profile)
+        games_rows = next(rows for sql, rows in bulk_calls.items() if "INSERT INTO games" in sql)
+        progress_rows = next(rows for sql, rows in bulk_calls.items() if "INSERT INTO game_progress" in sql)
+        points_rows = next(rows for sql, rows in bulk_calls.items() if "INSERT INTO game_point_progress" in sql)
+        self.assertEqual(games_rows, [(7, "Game", 2, "Console")])
+        self.assertEqual(progress_rows, [
+            (42, 7, 10, 4, 3, database.datetime.fromisoformat("2025-01-02T03:04:05+00:00"))
+        ])
+        self.assertEqual(points_rows, [(42, 7, 100, 40)])
 
     @patch("ra_data_engine.database.psycopg.connect")
     def test_save_game_details_maps_achievement_and_raw_response(
