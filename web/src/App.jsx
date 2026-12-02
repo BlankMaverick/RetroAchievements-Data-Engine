@@ -1,6 +1,12 @@
 ﻿import { useEffect, useRef, useState } from 'react'
 import './App.css'
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
+
+function apiUrl(path) {
+  return `${API_BASE_URL}${path}`
+}
+
 const RANKING_MODES = {
   closest_to_completion: {
     eyebrow: 'BACKLOG / NEAREST FINISH',
@@ -155,13 +161,13 @@ function App() {
     setLoadingMode('search')
     try {
       const response = await fetch(
-        `/api/profiles/${encodeURIComponent(normalizedUsername)}`,
+        apiUrl(`/api/profiles/${encodeURIComponent(normalizedUsername)}`),
       )
 
       if (response.status === 404) {
         setLoadingMode('lookup')
         const lookupResponse = await fetch(
-          `/api/profiles/search?q=${encodeURIComponent(normalizedUsername)}`,
+          apiUrl(`/api/profiles/search?q=${encodeURIComponent(normalizedUsername)}`),
         )
         const lookupResult = await lookupResponse.json()
         if (!lookupResponse.ok) {
@@ -206,7 +212,7 @@ function App() {
 
     try {
       const startResponse = await fetch(
-        '/api/profiles/' + encodeURIComponent(normalizedUsername) + '/refresh',
+        apiUrl(`/api/profiles/${encodeURIComponent(normalizedUsername)}/refresh`),
         { method: 'POST' },
       )
       let job = await startResponse.json()
@@ -216,7 +222,7 @@ function App() {
 
       while (job.status === 'running') {
         await new Promise((resolve) => window.setTimeout(resolve, 1500))
-        const statusResponse = await fetch('/api/refresh-jobs/' + job.job_id)
+        const statusResponse = await fetch(apiUrl(`/api/refresh-jobs/${job.job_id}`))
         job = await statusResponse.json()
         if (!statusResponse.ok) {
           throw new Error(job.detail || 'The refresh status could not be loaded.')
@@ -227,7 +233,7 @@ function App() {
       }
 
       const profileResponse = await fetch(
-        '/api/profiles/' + encodeURIComponent(normalizedUsername),
+        apiUrl(`/api/profiles/${encodeURIComponent(normalizedUsername)}`),
       )
       const result = await profileResponse.json()
       if (!profileResponse.ok) {

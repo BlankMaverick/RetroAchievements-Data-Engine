@@ -9,3 +9,4 @@ __pycache__/
 /agents.md
 /data_engineering_roadmap.md
 /user_completion_progress.json
+.neon

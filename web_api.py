@@ -8,6 +8,7 @@ from datetime import datetime
 import psycopg
 import requests
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Path, Query
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from ra_data_engine.api import (
@@ -79,6 +80,20 @@ app = FastAPI(
     title="RetroAchievements Data Engine API",
     description="Search player accounts, collect snapshots, and read saved progress rankings.",
     version="0.1.0",
+)
+allowed_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv(
+        "CORS_ALLOWED_ORIGINS",
+        "http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
 )
 _refresh_jobs: dict[str, RefreshJob] = {}
 _refresh_jobs_lock = threading.Lock()
