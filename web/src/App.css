@@ -129,7 +129,51 @@ body {
 .page-shell { width: min(100% - 40px, 1000px); max-width: none; margin: 48px auto; }
 .app-window { overflow: hidden; border: 1px solid #3169a8; border-radius: 8px 8px 3px 3px; background: #1b222a; box-shadow: 0 20px 70px rgba(0, 0, 0, .48), 0 0 0 1px rgba(136, 190, 236, .16); }
 .window-titlebar { height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 5px 0 9px; color: #fff; background: linear-gradient(180deg, #5aa2e7 0%, #2879d0 12%, #1263bb 50%, #1559a5 100%); text-shadow: 1px 1px 1px #174879; font-size: 12px; font-weight: 700; }
-.window-app-icon { display: grid; width: 22px; height: 22px; place-items: center; border: 1px solid rgba(255,255,255,.55); border-radius: 3px; color: #fff6d8; background: linear-gradient(135deg, #e4c458 0 45%, #ba4d3d 46% 67%, #4776be 68%); box-shadow: 1px 1px 2px #174879; font-family: ui-monospace, Consolas, monospace; font-size: 8px; }
+.wordmark-mark,
+.pixel-mark {
+  display: grid;
+  place-items: center;
+  border: 1px solid #88734c;
+  border-radius: 3px;
+  color: #e3bf68;
+  background: linear-gradient(145deg, #34332a, #24251f);
+  box-shadow:
+    inset 0 0 0 2px #1c1e1b,
+    inset 0 1px rgba(255,255,255,.07),
+    0 1px 3px rgba(0,0,0,.3);
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+
+.wordmark-mark {
+  width: 34px;
+  height: 34px;
+  font-size: 13px;
+}
+
+.pixel-mark {
+  width: 38px;
+  height: 38px;
+  font-size: 17px;
+}
+
+
+/* Pixel-art achievement trophy */
+.window-app-icon {
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  place-items: center;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' shape-rendering='crispEdges'%3E%3Cpath fill='%23FFD75A' d='M11 5h10v3h1v8h-2v3h-8v-3h-2V8h1z'/%3E%3Cpath fill='%23F5A623' d='M17 8h4v8h-2v3h-3v-3h1z'/%3E%3Cpath fill='%23FFF0A0' d='M11 8h3v5h-2v3h-1z'/%3E%3Cpath fill='%23F5AE27' d='M7 7h4v3H9v4h3v3H9l-3-3V9h1zM25 7h-4v3h2v4h-3v3h3l3-3V9h-1z'/%3E%3Cpath fill='%23FFD75A' d='M13 19h6v2h-6zM14 21h4v3h-4zM11 24h10v2H11zM9 26h14v3H9z'/%3E%3Cpath fill='%23C96B20' d='M12 26h8v2h-8z'/%3E%3C/svg%3E")
+      center / 19px 19px no-repeat,
+    linear-gradient(145deg, #d5ae65, #80633a);
+
+  image-rendering: pixelated;
+  border-radius: 5px;
+}
 .window-title { flex: 1; }
 .window-controls { display: flex; align-items: center; gap: 2px; }
 .window-controls span { width: 21px; height: 19px; display: grid; place-items: center; border: 1px solid #d8edff; border-radius: 3px; color: white; background: linear-gradient(#8bc2f2, #347fca 55%, #1f61ad); box-shadow: 0 1px 2px #174879; font-family: Arial, sans-serif; font-size: 12px; line-height: 1; }
