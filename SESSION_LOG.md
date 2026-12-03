@@ -204,3 +204,21 @@ The project target is a web app hosted online; the current collector and Postgre
 ### dbt follow-up
 
 - Revisit dbt after the live application is operating and the project's SQL transformations have settled; evaluate it for repeatable modeling and data-quality checks rather than adding it ahead of the deployment work.
+
+## Session - 2026-12-03
+
+### Done
+
+- Deployed the demo architecture: React/Vite static frontend on Cloudflare Workers, FastAPI on Render, and PostgreSQL on Neon. The Render API documentation and a saved profile response were reachable; the profile response contained the saved database snapshot.
+- Added a compact RetroAchievements favicon using the viewer's RA mark and gold, red, and blue palette (`web/public/favicon.svg`, linked from `web/index.html`).
+- Updated the README with the live demo URLs, provider roles, deployment settings, public build-time API URL configuration, secret environment variable names, and Cloudflare Workers SPA fallback guidance.
+
+### Validation and open item
+
+- Confirmed from the reported browser/API behavior that the Render profile endpoint returns HTTP 200 and saved profile data.
+- The user confirmed the deployed app is working without a CORS error. A later request to `/api/profiles/blank` returned 404 with `Access-Control-Allow-Origin: https://ra-completionstats.blankmaverick.workers.dev`; the CORS header confirms this current frontend origin is allowed. The 404 is the expected saved-snapshot cache miss (`No saved collection was found for that username.`), after which the frontend should request `/api/profiles/search?q=blank` and offer matching accounts.
+- No build or automated tests were run for the documentation and favicon changes in this session.
+
+### Next
+
+- If needed, check the following browser request for `/api/profiles/search?q=blank`; choose a matching account to collect and save its snapshot. Then review the local README/session/favicon changes and decide whether to push.

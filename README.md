@@ -1,6 +1,16 @@
 # RetroAchievements Data Engine
 
-A learning project for building a data pipeline with Python and SQL, one small feature at a time. The long-term goal is a companion for achievement chasers: help a player explore their progress and decide what to finish next.
+A portfolio project for collecting, storing, and exploring RetroAchievements player progress. It combines a Python data collection pipeline, PostgreSQL analytics, a FastAPI backend, and a React/Vite frontend. The hosted demo uses Cloudflare Workers for the frontend, Render for the API, and Neon for PostgreSQL.
+
+## Hosted demo
+
+- Frontend: <https://ra-completionstats.blankmaverick.workers.dev/>
+- Backend API: <https://retroachievements-data-engine.onrender.com>
+- FastAPI interactive documentation: <https://retroachievements-data-engine.onrender.com/docs>
+
+The frontend is a static single-page application. Its Cloudflare Workers static-assets configuration must use SPA fallback so direct navigation and refreshes on `/profiles/{username}` return `index.html`. See [Cloudflare's SPA routing documentation](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/).
+
+The API connects to the Neon PostgreSQL database using `DATABASE_URL`. Render must have `RA_API_KEY`, `DATABASE_URL`, and `CORS_ALLOWED_ORIGINS` configured as environment variables. Set `CORS_ALLOWED_ORIGINS` to the exact frontend origin (currently `https://ra-completionstats.blankmaverick.workers.dev`, without a trailing slash). The Render response has been confirmed to allow this origin. The frontend's `VITE_API_BASE_URL` is set in Cloudflare's **build** environment to the Render API origin.
 
 The collection step retrieves a RetroAchievements user's profile and played-game completion progress, point summaries, and detailed achievement progress for the top five balanced opportunities. It saves normalized fields and source responses in PostgreSQL, keeps profile and completion progress as local JSON exports, and runs its displayed rankings against the saved PostgreSQL snapshot.
 
@@ -87,7 +97,7 @@ $env:VITE_API_BASE_URL = "https://api.example.com"
 npm run build
 ```
 
-For Cloudflare Pages, connect the GitHub repository and configure the project with root directory `web`, build command `npm run build`, and build output directory `dist`. Set `VITE_API_BASE_URL` in the Pages project's build environment to the deployed FastAPI origin, then trigger a new deployment; Vite embeds it in the frontend at build time. This value is a public URL, not a place for secrets. Cloudflare Pages automatically serves the SPA's `index.html` for paths that don't match a static file, so direct profile links and browser refreshes work without an additional routing file. The backend must allow browser requests from the deployed Pages origin through its CORS configuration.
+For the Cloudflare Workers static-assets frontend, connect the Git repository and configure root directory `web`, build command `npm run build`, and build output directory `dist`. Set `VITE_API_BASE_URL` in the Worker's build environment to the deployed FastAPI origin, then trigger a new deployment; Vite embeds it in the frontend at build time. This value is a public URL, not a place for secrets. Configure SPA fallback in the Worker so paths such as `/profiles/username` serve `index.html`; see the hosted demo note above. The backend must allow browser requests from the deployed frontend origin through `CORS_ALLOWED_ORIGINS`.
 
 Open the Vite URL printed in the terminal (normally <http://127.0.0.1:5173>). **Search profile** first requests `/api/profiles/{username}`; FastAPI checks PostgreSQL for a saved snapshot. If there is none, React asks FastAPI to search RetroAchievements for matching accounts and shows lightweight identity details. This account search does not collect game progress or write to PostgreSQL. If RA blocks its website search endpoint, the backend tries its documented exact-username profile endpoint and displays that one result if found; partial-name suggestions are then unavailable. Choose **Open profile** on one result to navigate to `/profiles/{username}` and collect/save only that player's game progress. **Update profile** appears on the profile page and fetches a fresh snapshot when clicked. Search uses RetroAchievements' website search endpoint, which is separate from its documented profile API. The backend loads `RA_API_KEY` from `.env`; the key stays on the Python side and is never sent to the browser. FastAPI's interactive API documentation is at <http://127.0.0.1:8000/docs>. A saved profile can be viewed with PostgreSQL alone; searching for uncached accounts and collecting an updated profile need the RetroAchievements service. Restart FastAPI after editing `.env` so it reads the updated configuration.
 
@@ -95,7 +105,7 @@ Web profile refresh runs in the background; the page checks its status and reloa
 
 ## Deploy the API on Render
 
-For a Render web service using this repository, keep the service root at the repository root, set the build command to `pip install -r requirements.txt`, and set the start command to `uvicorn web_api:app --host 0.0.0.0 --port $PORT`. Configure `RA_API_KEY` and Neon’s pooled `DATABASE_URL` as secret environment variables in Render. Set `CORS_ALLOWED_ORIGINS` to the Cloudflare Pages site origin (for example, `https://your-project.pages.dev`); comma-separate additional trusted origins if needed. Locally, this setting defaults to `http://127.0.0.1:5173`.
+For a Render web service using this repository, keep the service root at the repository root, set the build command to `pip install -r requirements.txt`, and set the start command to `uvicorn web_api:app --host 0.0.0.0 --port $PORT`. Configure `RA_API_KEY` and Neon's pooled `DATABASE_URL` as secret environment variables in Render. Set `CORS_ALLOWED_ORIGINS` to the Cloudflare Workers frontend origin; comma-separate additional trusted origins if needed. Locally, this setting defaults to `http://127.0.0.1:5173`.
 
 See the official documentation for [User Profile](https://api-docs.retroachievements.org/v1/get-user-profile.html) and [User Completion Progress](https://api-docs.retroachievements.org/v1/get-user-completion-progress.html).
 The community-rate ranking uses [User Game Progress](https://api-docs.retroachievements.org/v1/get-game-info-and-user-progress.html).
