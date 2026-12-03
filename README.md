@@ -6,9 +6,10 @@ A portfolio project for collecting, storing, and exploring RetroAchievements pla
 
 - Frontend: <https://ra-completionstats.blankmaverick.workers.dev/>
 - Backend API: <https://retroachievements-data-engine.onrender.com>
-- FastAPI interactive documentation: <https://retroachievements-data-engine.onrender.com/docs>
 
-The frontend is a static single-page application. Its Cloudflare Workers static-assets configuration must use SPA fallback so direct navigation and refreshes on `/profiles/{username}` return `index.html`. See [Cloudflare's SPA routing documentation](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/).
+![alt text](image.png)
+
+The frontend is a static single-page application. Its Cloudflare Workers static-assets configuration must use SPA fallback so direct navigation and refreshes on `/profiles/{username}` return `index.html`. 
 
 The API connects to the Neon PostgreSQL database using `DATABASE_URL`. Render must have `RA_API_KEY`, `DATABASE_URL`, and `CORS_ALLOWED_ORIGINS` configured as environment variables. Set `CORS_ALLOWED_ORIGINS` to the exact frontend origin (currently `https://ra-completionstats.blankmaverick.workers.dev`, without a trailing slash). The Render response has been confirmed to allow this origin. The frontend's `VITE_API_BASE_URL` is set in Cloudflare's **build** environment to the Render API origin.
 
