@@ -2,18 +2,32 @@
 
 A portfolio project for collecting, storing, and exploring RetroAchievements player progress. It combines a Python data collection pipeline, PostgreSQL analytics, a FastAPI backend, and a React/Vite frontend. The hosted demo uses Cloudflare Workers for the frontend, Render for the API, and Neon for PostgreSQL.
 
-## Hosted demo
+## Try the demo
 
-- Frontend: <https://ra-completionstats.blankmaverick.workers.dev/>
-- Backend API: <https://retroachievements-data-engine.onrender.com>
+**Live app:** <https://ra-completionstats.blankmaverick.workers.dev/>
+
+**Backend API:** <https://retroachievements-data-engine.onrender.com>
 
 ![alt text](image.png)
 
-The frontend is a static single-page application. Its Cloudflare Workers static-assets configuration must use SPA fallback so direct navigation and refreshes on `/profiles/{username}` return `index.html`. 
+This app shows which of your [RetroAchievements](https://retroachievements.org/) games are closest to being completed, and which are worth your time next.
 
-The API connects to the Neon PostgreSQL database using `DATABASE_URL`. Render must have `RA_API_KEY`, `DATABASE_URL`, and `CORS_ALLOWED_ORIGINS` configured as environment variables. Set `CORS_ALLOWED_ORIGINS` to the exact frontend origin (currently `https://ra-completionstats.blankmaverick.workers.dev`, without a trailing slash). The Render response has been confirmed to allow this origin. The frontend's `VITE_API_BASE_URL` is set in Cloudflare's **build** environment to the Render API origin.
+### How to find a profile
 
-The collection step retrieves a RetroAchievements user's profile and played-game completion progress, point summaries, and detailed achievement progress for the top five balanced opportunities. It saves normalized fields and source responses in PostgreSQL, keeps profile and completion progress as local JSON exports, and runs its displayed rankings against the saved PostgreSQL snapshot.
+1. **Find the RetroAchievements username.** It's the name on the player's profile page. For example, the profile `https://retroachievements.org/user/BlankMaverick` has the username `BlankMaverick`. Usernames are not case-sensitive in most places, but copying it exactly is safest.
+2. **Open the live app** and type the username into the **Search profile** box.
+3. **Pick the result.** If the profile has been saved before, it opens right away. If not, the app shows matching accounts. Click **Open profile** on the right one.
+4. **Wait for the first load.** A new profile takes a moment to collect, and the page updates by itself when it's ready.
+5. **Explore the rankings.** Switch between:
+   - **Closest to completion:** the games where you've earned the biggest share of achievements.
+   - **Most remaining points:** the games with the largest score backlog.
+   - **Balanced opportunities:** a mix of points left to earn and progress already made.
+6. **Click Update profile** whenever you want a fresh snapshot of your latest progress.
+
+**Tip:** If you see no suggestions, type the exact username. Partial-name search depends on a RetroAchievements website feature that sometimes blocks requests, but exact usernames still work.
+To try it right away, search for `BlankMaverick`, the demo profile.
+
+**Note:** The backend runs on a free hosting tier, so the first request after a quiet period may take up to a minute to wake up.
 
 ## Current capabilities
 
@@ -71,7 +85,7 @@ Run the collector from the project root:
 python main.py
 ```
 
-The target username is currently set to `Foolacetic` in `main.py`. Change the `username` value there to collect another player's data. Do not commit your API key or share request URLs containing it.
+The target username is currently set to `BlankMaverick` in `main.py`. Change the `username` value there to collect another player's data. Do not commit your API key or share request URLs containing it.
 
 The Python entry points load `.env` from the project root when they start. Values already set in the operating-system environment take precedence over values in `.env`.
 
