@@ -15,7 +15,7 @@ def main() -> None:
     if not api_key:
         raise SystemExit("RA_API_KEY environment variable is not set.")
 
-    username = "Foolacetic"  # Replace with the desired username
+    username = "BlankMaverick"  # Replace with the desired username
     client = RetroAchievementsClient(api_key)
 
     try:
